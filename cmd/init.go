@@ -668,6 +668,7 @@ func initCampaignManager(msgrs []manager.Messenger, q *models.Queries, u *UrlCon
 		UnsubURL:              u.UnsubURL,
 		OptinURL:              u.OptinURL,
 		LinkTrackURL:          u.LinkTrackURL,
+		LinkSigningKey:        ko.String("app.link_signing_key"), // DBI fork: LISTMONK_app__link_signing_key
 		ViewTrackURL:          u.ViewTrackURL,
 		MessageURL:            u.MessageURL,
 		ArchiveURL:            u.ArchiveURL,
@@ -925,7 +926,8 @@ func initBounceManager(cb func(models.Bounce) error, stmt *sqlx.Stmt, lo *log.Lo
 			ko.Bool("bounce.lettermint.enabled"),
 			ko.String("bounce.lettermint.key"),
 		},
-		RecordBounceCB: cb,
+		MailgunSigningKey: ko.String("bounce.mailgun.signing_key"), // DBI fork
+		RecordBounceCB:    cb,
 	}
 
 	// For now, only one mailbox is supported.

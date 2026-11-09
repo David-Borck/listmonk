@@ -333,6 +333,15 @@ func (a *App) BounceWebhook(c *echo.Context) error {
 		}
 		bounces = append(bounces, bs...)
 
+	// Mailgun (DBI fork), replayed by relay-pull with the relay's receive time.
+	case service == "mailgun" && a.bounce.Mailgun != nil:
+		bs, err := a.bounce.Mailgun.ProcessBounce(rawReq, c.Request().Header.Get("X-Relay-Received-At"))
+		if err != nil {
+			a.log.Printf("error processing mailgun notification: %v", err)
+			return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("globals.messages.invalidData"))
+		}
+		bounces = append(bounces, bs...)
+
 	default:
 		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.Ts("bounces.unknownService"))
 	}

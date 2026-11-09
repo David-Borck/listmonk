@@ -146,6 +146,7 @@ type Config struct {
 	IndividualTracking    bool
 	DisableTracking       bool
 	LinkTrackURL          string
+	LinkSigningKey        string // DBI fork: see dbi_signed_links.go
 	UnsubURL              string
 	OptinURL              string
 	MessageURL            string
@@ -630,7 +631,7 @@ func (m *Manager) trackLink(url, campUUID, subUUID string) string {
 	m.linksMut.RLock()
 	if uu, ok := m.links[url]; ok {
 		m.linksMut.RUnlock()
-		return fmt.Sprintf(m.cfg.LinkTrackURL, uu, campUUID, subUUID)
+		return m.linkTrackURL(uu, url, campUUID, subUUID)
 	}
 	m.linksMut.RUnlock()
 
@@ -647,7 +648,7 @@ func (m *Manager) trackLink(url, campUUID, subUUID string) string {
 	m.links[url] = uu
 	m.linksMut.Unlock()
 
-	return fmt.Sprintf(m.cfg.LinkTrackURL, uu, campUUID, subUUID)
+	return m.linkTrackURL(uu, url, campUUID, subUUID)
 }
 
 // sendNotif sends a notification to registered admin e-mails.
