@@ -63,6 +63,11 @@
 		</li>
 		{{- end }}
 
+		{{- /* fork (David-Borck/listmonk): link to the agency's Mail Designer. */}}
+		<li>
+			<a href="https://designer.david-borck.de/" target="_blank" rel="noopener">{{ Icon "edit-2" }} Designer</a>
+		</li>
+
 		{{- if Can $u "users:get" "users:manage" "roles:get" "roles:manage" }}
 		<li>
 			<details {{ ExpandNav $p "users" }} name="sidebar-nav">
