@@ -56,7 +56,8 @@
 					<li><a href="{{ URI "/admin/templates" }}" {{ IsNav $p "campaigns.templates" }}>{{ .L.T "globals.terms.templates" }}</a></li>
 					{{- end }}
 					{{- if Can $u "campaigns:get_analytics" }}
-					<li><a href="{{ URI "/admin/campaigns/analytics" }}" {{ IsNav $p "campaigns.analytics" }}>{{ .L.T "globals.terms.analytics" }}</a></li>
+					{{- /* fork (David-Borck/listmonk): campaign stats are newsletter-suite's report, served on this host at /reports. */}}
+					<li><a href="/reports">{{ .L.T "globals.terms.analytics" }}</a></li>
 					{{- end }}
 				</ul>
 			</details>

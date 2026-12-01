@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/knadh/listmonk/internal/auth"
@@ -49,9 +50,13 @@ type analyticsView struct {
 	Data analyticsData
 }
 
-// ViewCampaignAnalytics renders the HTML view for campaign analytics.
+// ViewCampaignAnalytics redirects to the campaign report. DBI fork: the only campaign stats page is
+// newsletter-suite's report, served on this host at /reports (one campaign: /reports/<id>).
 func (a *App) ViewCampaignAnalytics(c *echo.Context) error {
-	return a.viewAnalytics(c, models.ResourceCampaigns)
+	if ids, err := getQueryInts("id", c.QueryParams()); err == nil && len(ids) == 1 {
+		return c.Redirect(http.StatusFound, "/reports/"+strconv.Itoa(ids[0]))
+	}
+	return c.Redirect(http.StatusFound, "/reports")
 }
 
 // ViewListAnalytics renders analytics for selected lists.
