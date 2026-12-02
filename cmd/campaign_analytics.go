@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -62,10 +63,18 @@ func (a *App) ViewCampaignAnalytics(c *echo.Context) error {
 		err   error
 	)
 	if ids, idErr := getQueryInts("id", c.QueryParams()); idErr == nil && len(ids) == 1 {
+		// The same check as the campaign's own page: campaigns:get_all, or one of its lists.
+		if err := a.checkCampaignPerm(auth.PermTypeGet, ids[0], c); err != nil {
+			return err
+		}
 		v.Report = &suitereport.Report{}
 		found, err = suitereport.Get(suiteReportsURL(), "/reports/"+strconv.Itoa(ids[0])+".json", v.Report)
 	} else {
 		found, err = suitereport.Get(suiteReportsURL(), "/reports.json", &v.Campaigns)
+		// Only the campaigns the user may read, as on the campaigns page.
+		v.Campaigns = slices.DeleteFunc(v.Campaigns, func(cp suitereport.Campaign) bool {
+			return a.checkCampaignPerm(auth.PermTypeGet, cp.ID, c) != nil
+		})
 	}
 
 	status := http.StatusOK
@@ -77,6 +86,10 @@ func (a *App) ViewCampaignAnalytics(c *echo.Context) error {
 		v.Report, v.NotFound, status = nil, true, http.StatusNotFound
 	case v.Report != nil:
 		v.Title = v.Report.Campaign.Name
+		user := auth.GetUser(c)
+		v.Report.Lists = slices.DeleteFunc(v.Report.Lists, func(l suitereport.List) bool {
+			return user.HasListPerm(auth.PermTypeGet, l.ID) != nil
+		})
 		// The chart is extra: without it the report still shows.
 		if v.Timeline.Views, v.Timeline.Clicks, err = a.campaignTimeline(v.Report.Campaign.ID, v.Report.Campaign.StartedAt); err != nil {
 			a.log.Printf("error fetching the campaign timeline: %v", err)

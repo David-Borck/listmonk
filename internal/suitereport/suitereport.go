@@ -45,15 +45,18 @@ type Figures struct {
 	UniqueOpens, UniqueClicks *int
 }
 
+// List is the part of the campaign that went to one of its lists.
+type List struct {
+	ID      int
+	Name    string
+	Figures Figures
+}
+
 type Report struct {
 	Campaign  Campaign
 	Anonymous bool
 	Total     Figures
-	Lists     []struct {
-		ID      int
-		Name    string
-		Figures Figures
-	}
+	Lists     []List
 }
 
 // The suite builds a report from a dozen listmonk API calls, so allow it some time.
