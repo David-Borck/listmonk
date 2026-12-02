@@ -221,7 +221,7 @@
 									<button type="button" role="menuitem" class="ghost" @click.prevent="onClone({{ .ID }}, {{ ToJSON .Name }})">{{ Icon "copy" }} {{ $root.L.T "globals.buttons.clone" }}</button>
 								{{- end }}
 								{{- if $d.Can "campaigns:get_analytics" }}
-									<a href="/reports/{{ .ID }}" role="menuitem" class="button ghost">{{ Icon "bar-chart-2" }} {{ $root.L.T "globals.terms.analytics" }}</a>
+									<a href="{{ URI "/admin/campaigns/analytics" }}?id={{ .ID }}" role="menuitem" class="button ghost">{{ Icon "bar-chart-2" }} {{ $root.L.T "globals.terms.analytics" }}</a>
 								{{- end }}
 								{{- if and (not $readonly) ($d.Can "campaigns:manage" "campaigns:manage_all") }}
 									<hr />

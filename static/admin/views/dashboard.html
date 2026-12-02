@@ -102,7 +102,7 @@
 										</td>
 										<td class="actions align-right">
 										{{- if $d.Can "campaigns:get_analytics" }}
-											<a href="/reports/{{ .ID }}" title="{{ $.L.T "globals.terms.analytics" }}">{{ Icon "bar-chart-2" }}</a>
+											<a href="{{ URI "/admin/campaigns/analytics" }}?id={{ .ID }}" title="{{ $.L.T "globals.terms.analytics" }}">{{ Icon "bar-chart-2" }}</a>
 										{{- end }}
 										</td>
 									</tr>

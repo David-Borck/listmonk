@@ -50,13 +50,18 @@ type analyticsView struct {
 	Data analyticsData
 }
 
-// ViewCampaignAnalytics redirects to the campaign report. DBI fork: the only campaign stats page is
-// newsletter-suite's report, served on this host at /reports (one campaign: /reports/<id>).
+// ViewCampaignAnalytics shows the campaign report inside the admin layout. DBI fork: the only campaign
+// stats page is newsletter-suite's report, served on this host at /reports (one campaign: /reports/<id>),
+// which this page frames.
 func (a *App) ViewCampaignAnalytics(c *echo.Context) error {
+	src := "/reports"
 	if ids, err := getQueryInts("id", c.QueryParams()); err == nil && len(ids) == 1 {
-		return c.Redirect(http.StatusFound, "/reports/"+strconv.Itoa(ids[0]))
+		src += "/" + strconv.Itoa(ids[0])
 	}
-	return c.Redirect(http.StatusFound, "/reports")
+	return c.Render(http.StatusOK, "admin-campaign-report", struct {
+		adminView
+		Src string
+	}{newAdminView(c, a.i18n.T("globals.terms.analytics"), "", "campaigns.analytics"), src})
 }
 
 // ViewListAnalytics renders analytics for selected lists.

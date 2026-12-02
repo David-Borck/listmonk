@@ -1,0 +1,22 @@
+{{ define "admin-campaign-report" -}}
+{{ template "admin-header" . }}
+{{ template "breadcrumbs" dict "Root" . "Current" .Data.Title "Parents" (list (dict "Label" (.L.T "globals.terms.campaigns") "URL" (URI "/admin/campaigns") "CanLink" (.Data.Can "campaigns:get" "campaigns:get_all"))) }}
+
+{{- /* fork (David-Borck/listmonk): campaign stats are newsletter-suite's report, served on this host at /reports. */}}
+<iframe id="campaign-report" src="{{ .Data.Src }}" title="{{ .Data.Title }}" style="display: block; width: 100%; border: 0;"></iframe>
+<script>
+	// Same origin: grow the frame to its content (also after navigating inside it), so only the admin page scrolls.
+	(function () {
+		const f = document.getElementById('campaign-report');
+		f.addEventListener('load', () => {
+			const d = f.contentDocument;
+			if (!d) return;
+			new f.contentWindow.ResizeObserver(() => {
+				f.style.height = Math.ceil(d.documentElement.getBoundingClientRect().height) + 'px';
+			}).observe(d.documentElement);
+		});
+	})();
+</script>
+
+{{ template "admin-footer" . -}}
+{{ end }}
