@@ -1,22 +1,269 @@
 {{ define "admin-campaign-report" -}}
 {{ template "admin-header" . }}
-{{ template "breadcrumbs" dict "Root" . "Current" .Data.Title "Parents" (list (dict "Label" (.L.T "globals.terms.campaigns") "URL" (URI "/admin/campaigns") "CanLink" (.Data.Can "campaigns:get" "campaigns:get_all"))) }}
+{{- /* fork (David-Borck/listmonk): newsletter-suite's campaign report (cmd/dbi_campaign_report.go), German like the suite. */ -}}
+{{- $d := .Data -}}
+{{- $r := $d.Report -}}
+{{- $base := URI "/admin/campaigns/analytics" -}}
+{{- $campaigns := dict "Label" (.L.T "globals.terms.campaigns") "URL" (URI "/admin/campaigns") "CanLink" ($d.Can "campaigns:get" "campaigns:get_all") -}}
+{{- if $r }}
+	{{ template "breadcrumbs" dict "Root" . "Current" $d.Title "Parents" (list $campaigns (dict "Label" (.L.T "globals.terms.analytics") "URL" $base "CanLink" true)) }}
+{{- else }}
+	{{ template "breadcrumbs" dict "Root" . "Current" $d.Title "Parents" (list $campaigns) }}
+{{- end }}
 
-{{- /* fork (David-Borck/listmonk): campaign stats are newsletter-suite's report, served on this host at /reports. */}}
-<iframe id="campaign-report" src="{{ .Data.Src }}" title="{{ .Data.Title }}" style="display: block; width: 100%; border: 0;"></iframe>
-<script>
-	// Same origin: grow the frame to its content (also after navigating inside it), so only the admin page scrolls.
-	(function () {
-		const f = document.getElementById('campaign-report');
-		f.addEventListener('load', () => {
-			const d = f.contentDocument;
-			if (!d) return;
-			new f.contentWindow.ResizeObserver(() => {
-				f.style.height = Math.ceil(d.documentElement.getBoundingClientRect().height) + 'px';
-			}).observe(d.documentElement);
-		});
-	})();
-</script>
+<section class="analytics campaign-report">
+{{- if $r }}
+	{{- $c := $r.Campaign -}}
+	{{- $t := $r.Total -}}
+	{{- $b := $t.Bounces -}}
+	{{- $anonymousNote := "" }}
+	{{- if $r.Anonymous }}
+		{{- $anonymousNote = "Beim Versand war das individuelle Tracking aus: listmonk kennt nur die Gesamtzahl der Öffnungen und Klicks, nicht wer geöffnet oder geklickt hat. Eindeutige Zahlen, Raten und die Aufschlüsselung nach Listen gibt es deshalb nicht. Seit dem Einschalten am 01.12.2026 zählt listmonk für diese Kampagne keine Öffnungen mehr." }}
+	{{- end }}
+
+	<header class="page-header vstack gap-2">
+		<div class="hstack">
+			<div class="avatar avatar-title">
+				{{ template "avatar-icon" dict "Kind" "campaign" "Name" $c.Name "Href" (printf "%s/%d" (URI "/admin/campaigns") $c.ID) "Title" (printf "%s %s" (.L.T "globals.buttons.view") $c.Name) }}
+				<h1 class="page-title avatar-label">{{ $c.Name }}</h1>
+			</div>
+			{{ Badge (list (Dot) (.L.T (printf "globals.terms.%s" $c.Status))) (printf "enum status-%s" $c.Status) }}
+		</div>
+		<span class="text-light text-7">#{{ $c.ID }} · Gesendet am {{ NiceDate $c.StartedAt true }} · Betreff: {{ $c.Subject }}</span>
+	</header>
+
+	<ot-tabs data-anchor="tab">
+		<div role="tablist" data-variant="primary">
+			<button type="button" role="tab" id="overview">{{ Icon "bar-chart-2" }} Überblick</button>
+			<button type="button" role="tab" id="deliverability">{{ Icon "send" }} Zustellbarkeit</button>
+			<button type="button" role="tab" id="opens">{{ Icon "eye" }} Öffnungen</button>
+			<button type="button" role="tab" id="clicks">{{ Icon "link-2" }} Klicks</button>
+			<button type="button" role="tab" id="unsubscribes">{{ Icon "user-x" }} Abmeldungen</button>
+		</div>
+
+		{{- /* Überblick */}}
+		<div role="tabpanel"><div class="vstack gap-6">
+			<section class="row">
+				{{ template "report-stat" dict "Icon" "check-circle" "Label" "Zugestellt" "Value" (ReportCount $t.Delivered) "RateLabel" "Zustellrate" "Rate" (ReportRate $t.Delivered $t.Sent) }}
+				{{- if $r.Anonymous }}
+					{{ template "report-stat" dict "Icon" "eye" "Label" "Öffnungen insgesamt" "Value" (ReportCount $c.Views) "RateLabel" "Öffnungsrate" "Rate" "–" }}
+					{{ template "report-stat" dict "Icon" "link-2" "Label" "Klicks insgesamt" "Value" (ReportCount $c.Clicks) "RateLabel" "Click-Through-Rate" "Rate" "–" }}
+				{{- else }}
+					{{ template "report-stat" dict "Icon" "eye" "Label" "Öffnungen" "Value" (ReportCount $t.UniqueOpens) "RateLabel" "Öffnungsrate" "Rate" (ReportRate $t.UniqueOpens $t.Delivered) }}
+					{{ template "report-stat" dict "Icon" "link-2" "Label" "Klicks" "Value" (ReportCount $t.UniqueClicks) "RateLabel" "Click-Through-Rate" "Rate" (ReportRate $t.UniqueClicks $t.Delivered) }}
+				{{- end }}
+				{{ template "report-stat" dict "Icon" "user-x" "Label" "Abmeldungen" "Value" (ReportCount $t.Unsubscribes) "RateLabel" "Abmelderate" "Rate" (ReportRate $t.Unsubscribes $t.Delivered) }}
+			</section>
+			{{- with $anonymousNote }}<div role="alert">{{ Icon "info" }} <span>{{ . }}</span></div>{{ end }}
+
+			<article class="card float">
+				<h4 class="title">Verlauf</h4>
+				<div class="chart-box">
+					<canvas id="chart-timeline" aria-label="Öffnungen insgesamt" data-extra-label="Klicks insgesamt"></canvas>
+					<template>{{ template "empty-state" }}</template>
+				</div>
+			</article>
+
+			{{ template "report-lists" dict "Title" "Zielgruppe der Kampagne" "Lists" $r.Lists "Heads" (list) "Kind" "" }}
+		</div></div>
+
+		{{- /* Zustellbarkeit */}}
+		<div role="tabpanel"><div class="vstack gap-6">
+			<section class="row">
+				{{ template "report-stat" dict "Icon" "send" "Label" "Gesendet an" "Value" (ReportCount $t.Sent) }}
+				{{ template "report-stat" dict "Icon" "check-circle" "Label" "Zugestellt" "Value" (ReportCount $t.Delivered) "RateLabel" "Zustellrate" "Rate" (ReportRate $t.Delivered $t.Sent) }}
+				{{ template "report-stat" dict "Icon" "alert-triangle" "Label" "Soft Bounces" "Value" (ReportCount $b.Soft) "RateLabel" "Anteil" "Rate" (ReportRate $b.Soft $t.Sent) "Note" (printf "%s Ereignisse" (ReportCount $b.SoftEvents)) }}
+				{{ template "report-stat" dict "Icon" "x-circle" "Label" "Hard Bounces" "Value" (ReportCount $b.Hard) "RateLabel" "Anteil" "Rate" (ReportRate $b.Hard $t.Sent) }}
+			</section>
+			<p class="text-light text-7 mb-0">Zugestellt = gesendet − Empfänger mit Hard Bounce − Empfänger mit nur Soft Bounces − Adressen, die Mailgun
+				wegen einer früheren Spam-Beschwerde gar nicht beliefert hat. Mailgun meldet keine Zustellungen; ob ein späterer Versuch
+				nach einem Soft Bounce doch ankam, ist unbekannt, er zählt als nicht zugestellt. Bounces zählen Empfänger, nicht Ereignisse.</p>
+
+			<article class="card float has-table">
+				<h4 class="title">Gründe für Bounces</h4>
+				<div class="table-wrapper">
+					<table>
+						<thead><tr><th>Grund</th><th class="align-right">Hard Bounces</th><th class="align-right">Soft Bounces</th></tr></thead>
+						<tbody>
+							{{- range $b.Reasons }}
+								<tr>
+									<td>{{ .Reason }}</td>
+									{{ template "report-rate-cell" dict "Part" .Hard "Whole" $t.Sent "Unit" "Kontakte" }}
+									{{ template "report-rate-cell" dict "Part" .Soft "Whole" $t.Sent "Unit" "Kontakte" }}
+								</tr>
+							{{- else }}
+								{{ template "empty-state" 3 }}
+							{{- end }}
+						</tbody>
+					</table>
+				</div>
+			</article>
+
+			{{ template "report-lists" dict "Title" "Aufschlüsselung der Zustellbarkeit nach Listen" "Lists" $r.Lists "Heads" (list "Zustellrate" "Soft Bounces" "Hard Bounces") "Kind" "deliverability" }}
+		</div></div>
+
+		{{- /* Öffnungen */}}
+		<div role="tabpanel"><div class="vstack gap-6">
+			<section class="row">
+				{{ template "report-stat" dict "Col" "col-4" "Icon" "eye" "Label" "Öffnungen" "Value" (ReportCount $t.UniqueOpens) }}
+				{{ template "report-stat" dict "Col" "col-4" "Icon" "bar-chart-2" "Label" "Öffnungsrate" "Value" (ReportRate $t.UniqueOpens $t.Delivered) }}
+				{{ template "report-stat" dict "Col" "col-4" "Icon" "eye" "Label" "Öffnungen insgesamt" "Value" (ReportCount $c.Views) }}
+			</section>
+			{{- with $anonymousNote }}<div role="alert">{{ Icon "info" }} <span>{{ . }}</span></div>{{ end }}
+			{{- if not $r.Anonymous }}
+				{{ template "report-lists" dict "Title" "Aufschlüsselung der Öffnungen nach Listen" "Lists" $r.Lists "Heads" (list "Öffnungsrate") "Kind" "opens" }}
+			{{- end }}
+		</div></div>
+
+		{{- /* Klicks */}}
+		<div role="tabpanel"><div class="vstack gap-6">
+			<section class="row">
+				{{ template "report-stat" dict "Icon" "bar-chart-2" "Label" "Click-Through-Rate" "Value" (ReportRate $t.UniqueClicks $t.Delivered) }}
+				{{ template "report-stat" dict "Icon" "link-2" "Label" "Klicks insgesamt" "Value" (ReportCount $c.Clicks) }}
+				{{ template "report-stat" dict "Icon" "link-2" "Label" "Klicks" "Value" (ReportCount $t.UniqueClicks) }}
+				{{ template "report-stat" dict "Icon" "eye" "Label" "Click-to-open rate" "Value" (ReportRate $t.UniqueClicks $t.UniqueOpens) }}
+			</section>
+			{{- with $anonymousNote }}<div role="alert">{{ Icon "info" }} <span>{{ . }}</span></div>{{ end }}
+			{{- if not $r.Anonymous }}
+				{{ template "report-lists" dict "Title" "Aufschlüsselung der Klicks nach Listen" "Lists" $r.Lists "Heads" (list "Prozentsatz der Klicks") "Kind" "clicks" }}
+			{{- end }}
+		</div></div>
+
+		{{- /* Abmeldungen */}}
+		<div role="tabpanel"><div class="vstack gap-6">
+			<section class="row">
+				{{ template "report-stat" dict "Icon" "user-x" "Label" "Abmeldungen" "Value" (ReportCount $t.Unsubscribes) }}
+				{{ template "report-stat" dict "Icon" "bar-chart-2" "Label" "Abmelderate" "Value" (ReportRate $t.Unsubscribes $t.Delivered) }}
+				{{- $blocked := "" }}
+				{{- if gt $b.BlockedComplaints 0 }}{{ $blocked = printf "davon %s von Mailgun gesperrt (frühere Beschwerde, nicht zugestellt), %s neu" (ReportCount $b.BlockedComplaints) (ReportCount $b.NewComplaints) }}{{ end }}
+				{{ template "report-stat" dict "Icon" "alert-triangle" "Label" "Spam-Beschwerden" "Value" (ReportCount $b.Complaints) "Note" $blocked }}
+				{{ template "report-stat" dict "Icon" "alert-triangle" "Label" "Spam-Beschwerderate" "Value" (ReportRate $b.NewComplaints $t.Delivered) "Note" "neue Beschwerden je zugestellte Mail" }}
+			</section>
+			<p class="text-light text-7 mb-0">Abmeldungen über das Formular der Website oder den Abmeldelink von listmonk nach dem Versand. Jede zählt bei der
+				letzten Kampagne davor, die eine Liste des Abonnenten erreichte.
+				{{- if $r.Anonymous }} Website-Abmeldungen bis zum 01.12.2026 wurden an diesem Tag nachgetragen: Sie zählen alle bei der letzten Kampagne vor dem Nachtrag, früheren Kampagnen fehlen sie.{{ end }}</p>
+			{{ template "report-lists" dict "Title" "Aufschlüsselung der Abmeldungen nach Listen" "Lists" $r.Lists "Heads" (list "Abmelderate" "Spam-Beschwerderate") "Kind" "unsubscribes" }}
+		</div></div>
+	</ot-tabs>
+
+	<script>window._campaignTimeline = {{ ToJSON $d.Timeline }};</script>
+	<script type="module" src="{{ URI "/admin/static/js/views/campaign-report.js" }}?v={{ .AssetVersion }}" defer></script>
+{{- else }}
+	<header class="page-header">
+		<h1 class="page-title">{{ .L.T "globals.terms.analytics" }}</h1>
+	</header>
+
+	{{- if $d.Unavailable }}
+		<div role="alert" data-variant="danger">{{ Icon "alert-triangle" }} <span>Der Bericht ist gerade nicht verfügbar: Die Newsletter-Suite antwortet nicht. Bitte später erneut versuchen; Details stehen im Log von listmonk.</span></div>
+	{{- else if $d.NotFound }}
+		<div role="alert" data-variant="warning">{{ Icon "alert-triangle" }} <span>Keine gesendete Kampagne mit dieser Nummer. <a href="{{ $base }}">Alle Kampagnen</a></span></div>
+	{{- else }}
+		<div class="card page-content has-table">
+			<div class="table-wrapper">
+				<table>
+					<thead>
+						<tr>
+							<th>{{ .L.T "globals.terms.campaign" }}</th>
+							<th>{{ .L.T "globals.fields.status" }}</th>
+							<th>Gesendet am</th>
+							<th class="align-right">Gesendet</th>
+							<th class="align-right">Bounces</th>
+							<th class="align-right">Öffnungen insgesamt</th>
+							<th class="align-right">Klicks insgesamt</th>
+							<th class="align-right"></th>
+						</tr>
+					</thead>
+					<tbody>
+						{{- range $d.Campaigns }}
+							<tr>
+								<td>
+									<div class="avatar{{ if eq .Status "cancelled" }} disabled{{ end }}">
+										{{ template "avatar-icon" dict "Kind" "campaign" "Name" .Name "Href" (printf "%s?id=%d" $base .ID) "Title" .Name }}
+										<div class="avatar-label">
+											<a href="{{ $base }}?id={{ .ID }}" class="unstyled">{{ .Name }}</a>
+											<div class="text-8 text-light">#{{ .ID }} · {{ .Subject }}</div>
+										</div>
+									</div>
+								</td>
+								<td>{{ Badge (list (Dot) ($.L.T (printf "globals.terms.%s" .Status))) (printf "enum status-%s" .Status) }}</td>
+								<td class="text-light">{{ NiceDate .StartedAt true }}</td>
+								<td class="align-right">{{ ReportCount .Sent }}</td>
+								<td class="align-right">{{ ReportCount .Bounces }}</td>
+								<td class="align-right">{{ ReportCount .Views }}</td>
+								<td class="align-right">{{ ReportCount .Clicks }}</td>
+								<td class="actions align-right"><a href="{{ $base }}?id={{ .ID }}" title="{{ $.L.T "globals.terms.analytics" }}">{{ Icon "bar-chart-2" }}</a></td>
+							</tr>
+						{{- else }}
+							{{ template "empty-state" 8 }}
+						{{- end }}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	{{- end }}
+{{- end }}
+</section>
 
 {{ template "admin-footer" . -}}
 {{ end }}
+
+{{- /* One figure, like the dashboard's stat cards: a count, and the rate it gives underneath. */}}
+{{ define "report-stat" -}}
+{{- /* The card is the grid cell itself, so the cards of a row share their height. */}}
+<article class="{{ .Col | default "col-3" }} card stat-card vstack gap-2">
+	<small class="text-light">{{ Icon .Icon }} {{ .Label }}</small>
+	<div class="stat-value">{{ .Value }}</div>
+	{{- if .RateLabel }}
+		<div class="hstack gap-1 text-7"><strong>{{ .Rate }}</strong> <span class="text-light">{{ .RateLabel }}</span></div>
+	{{- end }}
+	{{- with .Note }}<small class="text-light">{{ . }}</small>{{ end }}
+</article>
+{{- end }}
+
+{{- /* A rate with its count in small print below, as in Brevo's per-list tables. */}}
+{{ define "report-rate-cell" -}}
+<td class="align-right">{{ ReportRate .Part .Whole }}<div class="text-8 text-light">{{ ReportCount .Part }} {{ .Unit }}</div></td>
+{{- end }}
+
+{{- /* The campaign's lists, with the columns of the tab (Kind). */}}
+{{ define "report-lists" -}}
+<article class="card float has-table">
+	<h4 class="title">{{ .Title }}</h4>
+	<div class="table-wrapper">
+		<table>
+			<thead><tr><th>Listenname</th>{{ range .Heads }}<th class="align-right">{{ . }}</th>{{ end }}</tr></thead>
+			<tbody>
+				{{- $kind := .Kind -}}
+				{{- range .Lists }}
+					{{- $f := .Figures }}
+					<tr>
+						<td>
+							<div class="avatar">
+								{{ template "avatar-icon" dict "Kind" "list" "Name" .Name "Href" (printf "%s/%d" (URI "/admin/lists") .ID) "Title" .Name }}
+								<div class="avatar-label">
+									<a href="{{ URI "/admin/lists" }}/{{ .ID }}" class="unstyled">{{ .Name }}</a>
+									<div class="text-8 text-light">#{{ .ID }} · {{ ReportCount $f.Sent }} Kontakte</div>
+								</div>
+							</div>
+						</td>
+						{{- if eq $kind "deliverability" }}
+							{{ template "report-rate-cell" dict "Part" $f.Delivered "Whole" $f.Sent "Unit" "Kontakte" }}
+							{{ template "report-rate-cell" dict "Part" $f.Bounces.Soft "Whole" $f.Sent "Unit" "Kontakte" }}
+							{{ template "report-rate-cell" dict "Part" $f.Bounces.Hard "Whole" $f.Sent "Unit" "Kontakte" }}
+						{{- else if eq $kind "opens" }}
+							{{ template "report-rate-cell" dict "Part" $f.UniqueOpens "Whole" $f.Delivered "Unit" "Öffnungen" }}
+						{{- else if eq $kind "clicks" }}
+							{{ template "report-rate-cell" dict "Part" $f.UniqueClicks "Whole" $f.Delivered "Unit" "Klicks" }}
+						{{- else if eq $kind "unsubscribes" }}
+							{{ template "report-rate-cell" dict "Part" $f.Unsubscribes "Whole" $f.Delivered "Unit" "Kontakte" }}
+							{{ template "report-rate-cell" dict "Part" $f.Bounces.NewComplaints "Whole" $f.Delivered "Unit" "Beschwerden" }}
+						{{- end }}
+					</tr>
+				{{- else }}
+					<tr><td colspan="{{ add 1 (len .Heads) }}" class="text-light">Die Listen dieser Kampagne gibt es nicht mehr.</td></tr>
+				{{- end }}
+			</tbody>
+		</table>
+	</div>
+</article>
+{{- end }}

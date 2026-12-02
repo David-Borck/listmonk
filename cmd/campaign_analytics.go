@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/knadh/listmonk/internal/auth"
+	"github.com/knadh/listmonk/internal/suitereport"
 	"github.com/knadh/listmonk/models"
 	"github.com/labstack/echo/v5"
 )
@@ -50,18 +51,39 @@ type analyticsView struct {
 	Data analyticsData
 }
 
-// ViewCampaignAnalytics shows the campaign report inside the admin layout. DBI fork: the only campaign
-// stats page is newsletter-suite's report, served on this host at /reports (one campaign: /reports/<id>),
-// which this page frames.
+// ViewCampaignAnalytics renders newsletter-suite's campaign report as an admin page: the started campaigns,
+// or with ?id=N that campaign's report. DBI fork: the suite computes the figures (internal/suitereport);
+// they are fetched here, server-side, like every other admin page's data.
 func (a *App) ViewCampaignAnalytics(c *echo.Context) error {
-	src := "/reports"
-	if ids, err := getQueryInts("id", c.QueryParams()); err == nil && len(ids) == 1 {
-		src += "/" + strconv.Itoa(ids[0])
+	v := campaignReportView{adminView: newAdminView(c, a.i18n.T("globals.terms.analytics"), "", "campaigns.analytics")}
+
+	var (
+		found bool
+		err   error
+	)
+	if ids, idErr := getQueryInts("id", c.QueryParams()); idErr == nil && len(ids) == 1 {
+		v.Report = &suitereport.Report{}
+		found, err = suitereport.Get(suiteReportsURL(), "/reports/"+strconv.Itoa(ids[0])+".json", v.Report)
+	} else {
+		found, err = suitereport.Get(suiteReportsURL(), "/reports.json", &v.Campaigns)
 	}
-	return c.Render(http.StatusOK, "admin-campaign-report", struct {
-		adminView
-		Src string
-	}{newAdminView(c, a.i18n.T("globals.terms.analytics"), "", "campaigns.analytics"), src})
+
+	status := http.StatusOK
+	switch {
+	case err != nil:
+		a.log.Printf("error fetching the campaign report from newsletter-suite: %v", err)
+		v.Report, v.Unavailable, status = nil, true, http.StatusBadGateway
+	case !found:
+		v.Report, v.NotFound, status = nil, true, http.StatusNotFound
+	case v.Report != nil:
+		v.Title = v.Report.Campaign.Name
+		// The chart is extra: without it the report still shows.
+		if v.Timeline.Views, v.Timeline.Clicks, err = a.campaignTimeline(v.Report.Campaign.ID, v.Report.Campaign.StartedAt); err != nil {
+			a.log.Printf("error fetching the campaign timeline: %v", err)
+		}
+	}
+
+	return c.Render(status, "admin-campaign-report", v)
 }
 
 // ViewListAnalytics renders analytics for selected lists.

@@ -52,6 +52,7 @@ import (
 	"github.com/knadh/listmonk/internal/messenger/postback"
 	"github.com/knadh/listmonk/internal/notifs"
 	"github.com/knadh/listmonk/internal/subimporter"
+	"github.com/knadh/listmonk/internal/suitereport"
 	"github.com/knadh/listmonk/models"
 	"github.com/knadh/stuffbin"
 	"github.com/labstack/echo/v5"
@@ -1333,6 +1334,8 @@ func initTplFuncs(i *i18n.I18n, u *UrlConfig) template.FuncMap {
 			return ""
 		},
 		"ToJSON":        jsonForTpl,
+		"ReportCount":   suitereport.Count, // DBI fork: campaign report figures
+		"ReportRate":    suitereport.Rate,
 		"Can":           can,
 		"CanManageList": canManageList,
 		"FormatNumber": func(n int) string {
